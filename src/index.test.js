@@ -390,6 +390,10 @@ test("page shows a done section, sends initData, and renders text only after suc
   assert.match(html, /\/api\/items\/reorder/);
   assert.match(html, /headers\.Authorization = "tma "/);
   assert.match(html, /if \(!res\.ok\)/);
+  assert.match(html, /telegram-web-app\.js/);
+  assert.match(html, /tgWebAppData/);
+  assert.match(html, /id="error"/);
+  assert.match(html, /showError\(failureText\("add the item", res\.status\)\)/);
   const itemFn = html.indexOf("function renderItem(item)");
   const textAt = html.indexOf("span.textContent = item.text");
   const renderFn = html.indexOf("function render(items)");
