@@ -1,0 +1,13 @@
+---
+description: General rules for the arsars-site project
+alwaysApply: true
+---
+
+# arsars-site
+
+- This project is a Telegram Web App shopping list. Access is through the Telegram chat menu button.
+- Stack and structure stay as they already are in the repository: a static `index.html`, the root `README.md`, `docs/README.md`, and OpenSpec (`@fission-ai/openspec`) as a devDependency. Do not add a framework or a backend until one exists in the repository.
+- Reply briefly. Chat with the user in Russian. Write project files in English.
+- Do not push to a remote unless the user explicitly asks.
+- Do not modify or commit `node_modules`.
+- For a long or complex task (not a minimal edit, a non-straightforward codebase, or something that must be checked), run the OpenSpec cycle: explore, then propose, then apply. Apply splits the work into small subagents that complete the items one after another, in segments, not in parallel. Commit at the end.
