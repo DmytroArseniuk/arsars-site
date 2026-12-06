@@ -1,0 +1,30 @@
+{
+  "name": "shopping-list-worker",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-06",
+  "workers_dev": true,
+  "preview_urls": true,
+  "rules": [
+    {
+      "type": "Text",
+      "globs": ["**/*.html"]
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "shopping-list",
+      "database_id": "b89470d6-ed97-474e-8f23-cbc548866994"
+    }
+  ],
+  "routes": [
+    {
+      "pattern": "keryx.arsars.com/shopping-list*",
+      "zone_name": "arsars.com"
+    },
+    {
+      "pattern": "keryx.arsars.com/api/*",
+      "zone_name": "arsars.com"
+    }
+  ]
+}

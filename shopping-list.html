@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shopping List</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f4f3ef;
+      --surface: #ffffff;
+      --text: #1e1d1a;
+      --muted: #6e6c66;
+      --line: #e5e3dc;
+      --accent: #2c3a32;
+      --danger: #8a3e34;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Iowan Old Style", Palatino, "Palatino Linotype", Georgia, serif;
+      font-size: 1.125rem;
+      line-height: 1.45;
+      color: var(--text);
+      background: var(--bg);
+    }
+
+    main {
+      max-width: 32rem;
+      margin: 0 auto;
+      padding: 1.75rem 1.25rem 3rem;
+    }
+
+    h1 {
+      margin: 0 0 1.25rem;
+      font-size: 1.85rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    form {
+      display: flex;
+      gap: 0.75rem;
+      margin: 0 0 1.5rem;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      min-width: 0;
+      min-height: 3rem;
+      padding: 0.75rem 1rem;
+      font: inherit;
+      color: inherit;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 0.75rem;
+    }
+
+    button {
+      min-height: 3rem;
+      padding: 0.75rem 1.15rem;
+      font: inherit;
+      font-size: 1rem;
+      color: #f7f6f3;
+      background: var(--accent);
+      border: 0;
+      border-radius: 0.75rem;
+    }
+
+    ul {
+      list-style: disc;
+      margin: 0;
+      padding: 0.25rem 0 0.25rem 1.35rem;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 1rem;
+    }
+
+    li {
+      padding: 0.35rem 0.85rem 0.35rem 0.35rem;
+      border-bottom: 1px solid var(--line);
+    }
+
+    li:last-child { border-bottom: 0; }
+
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    label {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+      flex: 1;
+      min-width: 0;
+      min-height: 3rem;
+    }
+
+    input[type="checkbox"] {
+      width: 1.5rem;
+      height: 1.5rem;
+      margin: 0;
+      flex: none;
+      accent-color: var(--accent);
+    }
+
+    .item-text { overflow-wrap: anywhere; }
+
+    .purchased .item-text {
+      color: var(--muted);
+      text-decoration: line-through;
+    }
+
+    .delete {
+      flex: none;
+      color: var(--danger);
+      background: transparent;
+      border: 1px solid #ead9d5;
+    }
+
+    .handle {
+      flex: none;
+      min-height: 3rem;
+      padding: 0 0.7rem;
+      color: var(--muted);
+      background: transparent;
+      border: 0;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    li.dragging {
+      opacity: 0.55;
+      pointer-events: none;
+    }
+
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin: 1.25rem 0 0.75rem;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .divider[hidden] { display: none; }
+
+    .divider::before,
+    .divider::after {
+      content: "";
+      height: 0;
+      flex: 1;
+      border-top: 1px solid var(--line);
+    }
+
+    #done[hidden] { display: none; }
+
+    @media (min-width: 40rem) {
+      main { padding-top: 3rem; }
+      h1 { font-size: 2.1rem; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Shopping List</h1>
+    <form id="add-form">
+      <input id="text" type="text" name="text" placeholder="Add an item" autocomplete="off" required>
+      <button type="submit">Add</button>
+    </form>
+    <ul id="list"></ul>
+    <div id="done-divider" class="divider" hidden>Done</div>
+    <ul id="done" hidden></ul>
+  </main>
+  <script>
+    const openList = document.getElementById("list");
+    const doneList = document.getElementById("done");
+    const divider = document.getElementById("done-divider");
+    const form = document.getElementById("add-form");
+    const input = document.getElementById("text");
+    const telegram = window.Telegram && window.Telegram.WebApp;
+    if (telegram && typeof telegram.ready === "function") telegram.ready();
+
+    let drag = null;
+
+    function initDataValue() {
+      return telegram && telegram.initData ? telegram.initData : "";
+    }
+
+    function authHeaders(extra) {
+      const headers = extra ? Object.assign({}, extra) : {};
+      const data = initDataValue();
+      if (data) headers.Authorization = "tma " + data;
+      return headers;
+    }
+
+    function api(path, options) {
+      const opts = options ? Object.assign({}, options) : {};
+      opts.headers = authHeaders(opts.headers);
+      return fetch(path, opts);
+    }
+
+    function compareItems(a, b) {
+      if (Number(a.sort_order) !== Number(b.sort_order)) {
+        return Number(a.sort_order) - Number(b.sort_order);
+      }
+      return Number(a.id) - Number(b.id);
+    }
+
+    function clearLists() {
+      openList.replaceChildren();
+      doneList.replaceChildren();
+      divider.hidden = true;
+      doneList.hidden = true;
+    }
+
+    function sectionIds(list) {
+      return [...list.querySelectorAll("li")].map((li) => li.dataset.id).join(",");
+    }
+
+    function renderItem(item) {
+      const purchased = Number(item.purchased) === 1;
+      const li = document.createElement("li");
+      li.dataset.id = String(item.id);
+      if (purchased) li.className = "purchased";
+
+      const row = document.createElement("div");
+      row.className = "row";
+
+      const handle = document.createElement("button");
+      handle.type = "button";
+      handle.className = "handle";
+      handle.setAttribute("aria-label", "Reorder");
+      handle.textContent = "⋮⋮";
+      handle.addEventListener("pointerdown", function (event) {
+        startDrag(event, li);
+      });
+
+      const label = document.createElement("label");
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = purchased;
+      checkbox.addEventListener("change", function () {
+        toggleItem(item.id);
+      });
+
+      const span = document.createElement("span");
+      span.className = "item-text";
+      span.textContent = item.text;
+
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "delete";
+      del.textContent = "Delete";
+      del.addEventListener("click", function () {
+        deleteItem(item.id);
+      });
+
+      label.append(checkbox, span);
+      row.append(handle, label, del);
+      li.append(row);
+      return li;
+    }
+
+    function render(items) {
+      const open = items.filter((item) => Number(item.purchased) !== 1).sort(compareItems);
+      const done = items.filter((item) => Number(item.purchased) === 1).sort(compareItems);
+      openList.replaceChildren(...open.map(renderItem));
+      doneList.replaceChildren(...done.map(renderItem));
+      const showDone = done.length > 0;
+      divider.hidden = !showDone;
+      doneList.hidden = !showDone;
+    }
+
+    function startDrag(event, li) {
+      const list = li.parentElement;
+      drag = { li: li, list: list, pointerId: event.pointerId, before: sectionIds(list) };
+      li.classList.add("dragging");
+      li.setPointerCapture(event.pointerId);
+    }
+
+    document.addEventListener("pointermove", function (event) {
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      event.preventDefault();
+      const target = document.elementFromPoint(event.clientX, event.clientY);
+      const over = target && target.closest ? target.closest("li") : null;
+      if (!over || over === drag.li || over.parentElement !== drag.list) return;
+      const rect = over.getBoundingClientRect();
+      if (event.clientY > rect.top + rect.height / 2) over.after(drag.li);
+      else over.before(drag.li);
+    });
+
+    document.addEventListener("pointerup", function (event) {
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      const current = drag;
+      drag = null;
+      current.li.classList.remove("dragging");
+      if (current.li.parentElement !== current.list) return;
+      if (sectionIds(current.list) === current.before) return;
+      persist(current.list);
+    });
+
+    async function persist(list) {
+      const rows = [...list.querySelectorAll("li")].map(function (li, index) {
+        return { id: Number(li.dataset.id), sort_order: index + 1 };
+      });
+      await api("/api/items/reorder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(rows)
+      });
+      await load();
+    }
+
+    async function load() {
+      let res;
+      try {
+        res = await api("/api/items");
+      } catch (error) {
+        clearLists();
+        return;
+      }
+      if (!res.ok) {
+        clearLists();
+        return;
+      }
+      const items = await res.json();
+      render(items);
+    }
+
+    async function addItem(text) {
+      await api("/api/items", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: text })
+      });
+      await load();
+    }
+
+    async function deleteItem(id) {
+      await api("/api/items/" + id, { method: "DELETE" });
+      await load();
+    }
+
+    async function toggleItem(id) {
+      await api("/api/items/" + id + "/toggle", { method: "POST" });
+      await load();
+    }
+
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = "";
+      addItem(text);
+    });
+
+    load();
+  </script>
+</body>
+</html>
