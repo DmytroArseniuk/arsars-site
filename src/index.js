@@ -1,19 +1,35 @@
 import shoppingListPage from "../shopping-list.html";
+import { empty, handleItems } from "./items.js";
+import stateScript from "../shopping-list/state.js";
+import authScript from "../shopping-list/auth.js";
+import statusScript from "../shopping-list/status.js";
+import apiScript from "../shopping-list/api.js";
+import renderScript from "../shopping-list/render.js";
+import editorScript from "../shopping-list/editor.js";
+import batchScript from "../shopping-list/batch.js";
+import dragScript from "../shopping-list/drag.js";
+import nestScript from "../shopping-list/nest.js";
+import rowsScript from "../shopping-list/rows.js";
+import toggleScript from "../shopping-list/toggle.js";
+import bootScript from "../shopping-list/boot.js";
+
+const clientScripts = {
+  "/shopping-list/state.js": stateScript,
+  "/shopping-list/auth.js": authScript,
+  "/shopping-list/status.js": statusScript,
+  "/shopping-list/api.js": apiScript,
+  "/shopping-list/render.js": renderScript,
+  "/shopping-list/editor.js": editorScript,
+  "/shopping-list/batch.js": batchScript,
+  "/shopping-list/drag.js": dragScript,
+  "/shopping-list/nest.js": nestScript,
+  "/shopping-list/rows.js": rowsScript,
+  "/shopping-list/toggle.js": toggleScript,
+  "/shopping-list/boot.js": bootScript,
+};
 
 const encoder = new TextEncoder();
 
-const LIST_SQL =
-  "SELECT id, text, purchased, created_at, sort_order FROM items ORDER BY sort_order ASC, id ASC";
-
-const ADD_SQL =
-  "INSERT INTO items (text, purchased, sort_order) VALUES (?1, 0, COALESCE((SELECT MAX(sort_order) FROM items), 0) + 1) RETURNING id, text, purchased, created_at, sort_order";
-
-const TOGGLE_SQL =
-  "UPDATE items SET purchased = CASE purchased WHEN 0 THEN 1 WHEN 1 THEN 0 ELSE purchased END WHERE id = ?1 RETURNING id, text, purchased, created_at, sort_order";
-
-const DELETE_SQL = "DELETE FROM items WHERE id = ?1";
-
-const REORDER_SQL = "UPDATE items SET sort_order = ?1 WHERE id = ?2";
 
 export function readInitData(request) {
   const header = request.headers.get("Authorization");
@@ -84,6 +100,26 @@ function fieldId(raw) {
   return match ? match[1] : null;
 }
 
+function botApiAuthorized(request, env) {
+  if (!env || typeof env.BOT_API_TOKEN !== "string" || env.BOT_API_TOKEN === "") return false;
+  if (typeof env.BOT_TOKEN === "string" && env.BOT_TOKEN !== "" && timingSafeEqual(env.BOT_API_TOKEN, env.BOT_TOKEN)) {
+    return false;
+  }
+  const header = request.headers.get("Authorization");
+  if (!header) return false;
+  const match = /^Bearer ([^\s]+)$/.exec(header.trim());
+  if (!match) return false;
+  if (typeof env.BOT_TOKEN === "string" && env.BOT_TOKEN !== "" && timingSafeEqual(match[1], env.BOT_TOKEN)) {
+    return false;
+  }
+  return timingSafeEqual(match[1], env.BOT_API_TOKEN);
+}
+
+function botItemPath(pathname) {
+  if (pathname === "/api/bot") return "/api";
+  return `/api/${pathname.slice("/api/bot/".length)}`;
+}
+
 export function callerIsAllowed(initData, env) {
   if (!initData || !env) return false;
   const allowed = allowedUserIds(env.ALLOWED_USER_IDS);
@@ -97,28 +133,6 @@ export function callerIsAllowed(initData, env) {
   return chatId === env.ALLOWED_CHAT_ID.trim();
 }
 
-function empty(status) {
-  return new Response("", { status });
-}
-
-function json(body, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json; charset=utf-8" },
-  });
-}
-
-function isInteger(value) {
-  return Number.isInteger(value);
-}
-
-async function readJson(request) {
-  try {
-    return { ok: true, value: await request.json() };
-  } catch {
-    return { ok: false, value: null };
-  }
-}
 
 export async function handleRequest(request, env, pageHtml = shoppingListPage) {
   const url = new URL(request.url);
@@ -134,54 +148,25 @@ export async function handleRequest(request, env, pageHtml = shoppingListPage) {
     });
   }
 
+  if (request.method === "GET" && Object.prototype.hasOwnProperty.call(clientScripts, pathname)) {
+    return new Response(clientScripts[pathname], {
+      status: 200,
+      headers: { "content-type": "text/javascript; charset=utf-8" },
+    });
+  }
+
+  if (pathname === "/api/bot" || pathname.startsWith("/api/bot/")) {
+    if (!botApiAuthorized(request, env)) return empty(401);
+    const handled = await handleItems(request, env, botItemPath(pathname));
+    return handled || empty(404);
+  }
+
   if (pathname === "/api" || pathname.startsWith("/api/")) {
     const initData = readInitData(request);
     const signatureOk = await isValidInitData(initData, env && env.BOT_TOKEN);
     if (!signatureOk || !callerIsAllowed(initData, env)) return empty(401);
-
-    if (request.method === "GET" && pathname === "/api/items") {
-      const result = await env.DB.prepare(LIST_SQL).all();
-      return json(result.results ?? []);
-    }
-
-    if (request.method === "POST" && pathname === "/api/items") {
-      const body = await readJson(request);
-      const text = body.ok && typeof body.value?.text === "string" ? body.value.text.trim() : "";
-      if (!text) return empty(400);
-      const row = await env.DB.prepare(ADD_SQL).bind(text).first();
-      return json(row, 201);
-    }
-
-    if (request.method === "POST" && pathname === "/api/items/reorder") {
-      const body = await readJson(request);
-      const pairs = body.value;
-      if (!body.ok || !Array.isArray(pairs)) return empty(400);
-      if (pairs.some((item) => !item || !isInteger(item.id) || !isInteger(item.sort_order))) {
-        return empty(400);
-      }
-      if (pairs.length === 0) return empty(200);
-      try {
-        await env.DB.batch(pairs.map((item) => env.DB.prepare(REORDER_SQL).bind(item.sort_order, item.id)));
-      } catch {
-        return empty(500);
-      }
-      return empty(200);
-    }
-
-    const toggle = pathname.match(/^\/api\/items\/(\d+)\/toggle$/);
-    if (request.method === "POST" && toggle) {
-      const row = await env.DB.prepare(TOGGLE_SQL).bind(Number(toggle[1])).first();
-      if (!row) return empty(404);
-      return json(row);
-    }
-
-    const item = pathname.match(/^\/api\/items\/(\d+)$/);
-    if (request.method === "DELETE" && item) {
-      await env.DB.prepare(DELETE_SQL).bind(Number(item[1])).run();
-      return empty(200);
-    }
-
-    return empty(404);
+    const handled = await handleItems(request, env, pathname);
+    return handled || empty(404);
   }
 
   return empty(404);

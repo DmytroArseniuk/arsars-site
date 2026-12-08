@@ -7,7 +7,8 @@
   "rules": [
     {
       "type": "Text",
-      "globs": ["**/*.html"]
+      "globs": ["**/*.html", "**/shopping-list/*.js"],
+      "fallthrough": true
     }
   ],
   "d1_databases": [

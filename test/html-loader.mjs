@@ -1,7 +1,11 @@
 import { readFile } from "node:fs/promises";
 
+function isTextModule(specifier) {
+  return specifier.endsWith(".html") || (specifier.includes("/shopping-list/") && specifier.endsWith(".js"));
+}
+
 export async function resolve(specifier, context, nextResolve) {
-  if (specifier.endsWith(".html")) {
+  if (isTextModule(specifier)) {
     return {
       url: new URL(specifier, context.parentURL).href,
       shortCircuit: true,
@@ -11,7 +15,7 @@ export async function resolve(specifier, context, nextResolve) {
 }
 
 export async function load(url, context, nextLoad) {
-  if (url.endsWith(".html")) {
+  if (isTextModule(url)) {
     const text = await readFile(new URL(url), "utf8");
     return {
       format: "module",
