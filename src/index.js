@@ -1,4 +1,5 @@
 import shoppingListPage from "../shopping-list.html";
+import xmasPage from "../xmas.html";
 import { empty, handleItems } from "./items.js";
 import stateScript from "../shopping-list/state.js";
 import authScript from "../shopping-list/auth.js";
@@ -137,6 +138,13 @@ export function callerIsAllowed(initData, env) {
 export async function handleRequest(request, env, pageHtml = shoppingListPage) {
   const url = new URL(request.url);
   const { pathname } = url;
+
+  if (request.method === "GET" && (pathname === "/xmas" || pathname === "/xmas/")) {
+    return new Response(xmasPage, {
+      status: 200,
+      headers: { "content-type": "text/html; charset=utf-8" },
+    });
+  }
 
   if (
     request.method === "GET" &&

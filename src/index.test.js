@@ -213,7 +213,17 @@ test("GET / serves shopping-list.html without initData", async () => {
   assert.deepEqual(config.routes, [
     { pattern: "keryx.arsars.com/shopping-list*", zone_name: "arsars.com" },
     { pattern: "keryx.arsars.com/api/*", zone_name: "arsars.com" },
+    { pattern: "arsars.com/xmas*", zone_name: "arsars.com" },
   ]);
+
+  const xmasHtml = readFileSync(new URL("../xmas.html", import.meta.url), "utf8");
+  for (const path of ["/xmas", "/xmas/"]) {
+    const xmas = await handleRequest(request(path), { DB: { prepare() { throw new Error("db"); } } });
+    assert.equal(xmas.status, 200);
+    assert.match(xmas.headers.get("content-type"), /text\/html/);
+    assert.equal(await xmas.text(), xmasHtml);
+    assert.match(xmasHtml, /Різдво в Берліні/);
+  }
 
   for (const path of ["/shopping-list", "/shopping-list/"]) {
     const routed = await handleRequest(request(path), { DB: { prepare() { throw new Error("db"); } } });

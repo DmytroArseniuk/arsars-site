@@ -26,6 +26,10 @@
     {
       "pattern": "keryx.arsars.com/api/*",
       "zone_name": "arsars.com"
+    },
+    {
+      "pattern": "arsars.com/xmas*",
+      "zone_name": "arsars.com"
     }
   ]
 }
